@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Environment variables (API KEYS - NEVER PUSH THIS)
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Netlify
+.netlify/
+
+# Logs
+*.log
+npm-debug.log*

@@ -1,0 +1,1883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="TRUTH SCANNER v1.0 — AI-Powered Fake News Detection System using dual AI engines (Groq + Claude) with live news cross-referencing, claim extraction, bias detection, and source credibility checking.">
+  <meta name="keywords" content="fake news detector, fact checker, misinformation, AI analysis, truth scanner">
+  <title>TRUTH SCANNER v1.0 — AI Fake News Detector</title>
+
+  <!-- Google Fonts: Share Tech Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- html2canvas CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+  <style>
+    /* ═══════════════════════════════════════════════════════════
+       GLOBAL RESET & DESIGN TOKENS
+       ═══════════════════════════════════════════════════════════ */
+    *, *::before, *::after {
+      margin: 0; padding: 0; box-sizing: border-box;
+    }
+
+    :root {
+      --bg: #0a0a0f;
+      --bg-card: #0d0d15;
+      --bg-card-hover: #111120;
+      --accent: #00ff88;
+      --accent-dim: #00ff8833;
+      --accent-mid: #00ff8866;
+      --blue: #00cfff;
+      --blue-dim: #00cfff33;
+      --danger: #ff003c;
+      --danger-dim: #ff003c33;
+      --warning: #ffaa00;
+      --warning-dim: #ffaa0033;
+      --text: #e0e0e0;
+      --text-dim: #888;
+      --border: #00ff8822;
+      --font: 'Share Tech Mono', monospace;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.6;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       CRT SCANLINE OVERLAY
+       ═══════════════════════════════════════════════════════════ */
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 9999;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0, 255, 136, 0.015) 2px,
+        rgba(0, 255, 136, 0.015) 4px
+      );
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       ANIMATED PERSPECTIVE GRID BACKGROUND
+       ═══════════════════════════════════════════════════════════ */
+    body::after {
+      content: '';
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: -1;
+      background:
+        linear-gradient(var(--bg) 0%, transparent 30%),
+        linear-gradient(to bottom, transparent 70%, var(--bg) 100%);
+    }
+
+    .grid-bg {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: -2;
+      perspective: 500px;
+      overflow: hidden;
+    }
+
+    .grid-bg .grid-plane {
+      position: absolute;
+      bottom: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background-image:
+        linear-gradient(var(--accent-dim) 1px, transparent 1px),
+        linear-gradient(90deg, var(--accent-dim) 1px, transparent 1px);
+      background-size: 60px 60px;
+      transform: rotateX(60deg);
+      animation: gridMove 20s linear infinite;
+    }
+
+    @keyframes gridMove {
+      0% { transform: rotateX(60deg) translateY(0); }
+      100% { transform: rotateX(60deg) translateY(60px); }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       LAYOUT
+       ═══════════════════════════════════════════════════════════ */
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 20px 20px 80px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       HEADER / TITLE
+       ═══════════════════════════════════════════════════════════ */
+    .header {
+      text-align: center;
+      padding: 50px 0 30px;
+    }
+
+    .header h1 {
+      font-size: clamp(1.6rem, 5vw, 2.8rem);
+      color: var(--accent);
+      text-shadow: 0 0 20px var(--accent-dim), 0 0 60px rgba(0,255,136,0.15);
+      letter-spacing: 4px;
+      position: relative;
+    }
+
+    .header h1 .cursor-blink {
+      animation: blink 1s step-end infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    .header .subtitle {
+      color: var(--text-dim);
+      font-size: 0.85rem;
+      margin-top: 8px;
+      letter-spacing: 2px;
+    }
+
+    .header .version-badge {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 4px 16px;
+      border: 1px solid var(--accent-dim);
+      border-radius: 20px;
+      font-size: 0.7rem;
+      color: var(--accent);
+      letter-spacing: 3px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       TAB NAVIGATION
+       ═══════════════════════════════════════════════════════════ */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: none;
+      color: var(--text-dim);
+      font-family: var(--font);
+      font-size: 0.8rem;
+      padding: 10px 20px;
+      cursor: pointer;
+      transition: all 0.3s;
+      white-space: nowrap;
+      letter-spacing: 1px;
+    }
+
+    .tab-btn:hover {
+      color: var(--accent);
+      border-color: var(--accent-dim);
+      background: rgba(0,255,136,0.03);
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+      border-color: var(--accent-dim);
+      border-bottom: 2px solid var(--accent);
+      background: rgba(0,255,136,0.05);
+    }
+
+    .tab-content {
+      display: none;
+    }
+    .tab-content.active {
+      display: block;
+      animation: fadeIn 0.4s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       CARD BASE
+       ═══════════════════════════════════════════════════════════ */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 0 15px rgba(0,255,136,0.03);
+      transition: all 0.3s ease;
+    }
+
+    .card:hover {
+      border-color: var(--accent-mid);
+      box-shadow: 0 4px 30px rgba(0,255,136,0.08);
+      transform: translateY(-2px);
+    }
+
+    .card-title {
+      color: var(--accent);
+      font-size: 0.85rem;
+      letter-spacing: 2px;
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-title .icon {
+      font-size: 1rem;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       INPUT SECTION
+       ═══════════════════════════════════════════════════════════ */
+    .input-group {
+      margin-bottom: 16px;
+    }
+
+    .input-group label {
+      display: block;
+      color: var(--text-dim);
+      font-size: 0.75rem;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      background: #08080d;
+      border: 1px solid var(--accent-dim);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 0.85rem;
+      padding: 14px;
+      resize: vertical;
+      outline: none;
+      transition: all 0.3s;
+      animation: glowPulse 3s ease-in-out infinite;
+    }
+
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 20px rgba(0,255,136,0.15);
+      animation: none;
+    }
+
+    @keyframes glowPulse {
+      0%, 100% { box-shadow: 0 0 5px rgba(0,255,136,0.05); }
+      50% { box-shadow: 0 0 20px rgba(0,255,136,0.12); }
+    }
+
+    input[type="text"], input[type="url"], select {
+      width: 100%;
+      background: #08080d;
+      border: 1px solid var(--accent-dim);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 0.82rem;
+      padding: 10px 14px;
+      outline: none;
+      transition: border-color 0.3s;
+    }
+
+    input[type="text"]:focus, input[type="url"]:focus, select:focus {
+      border-color: var(--accent);
+    }
+
+    select {
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2300ff88' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 36px;
+    }
+
+    select option {
+      background: #0d0d15;
+      color: var(--text);
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 600px) {
+      .row { grid-template-columns: 1fr; }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       BUTTONS
+       ═══════════════════════════════════════════════════════════ */
+    .btn {
+      font-family: var(--font);
+      font-size: 0.85rem;
+      padding: 12px 28px;
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      transition: all 0.3s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(0,255,136,0.15), rgba(0,255,136,0.05));
+      color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, rgba(0,255,136,0.25), rgba(0,255,136,0.1));
+      box-shadow: 0 0 25px rgba(0,255,136,0.2);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--blue);
+      border-color: var(--blue-dim);
+      font-size: 0.75rem;
+      padding: 8px 16px;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(0,207,255,0.08);
+      border-color: var(--blue);
+    }
+
+    .btn-danger {
+      background: transparent;
+      color: var(--danger);
+      border-color: var(--danger-dim);
+      font-size: 0.75rem;
+      padding: 8px 16px;
+    }
+
+    .btn-danger:hover {
+      background: rgba(255,0,60,0.08);
+      border-color: var(--danger);
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       LOADING STATE
+       ═══════════════════════════════════════════════════════════ */
+    .loading-overlay {
+      display: none;
+      text-align: center;
+      padding: 60px 20px;
+    }
+
+    .loading-overlay.active {
+      display: block;
+      animation: fadeIn 0.3s;
+    }
+
+    .loading-text {
+      font-size: 1.4rem;
+      color: var(--accent);
+      letter-spacing: 4px;
+      margin-bottom: 16px;
+    }
+
+    .loading-sub {
+      color: var(--text-dim);
+      font-size: 0.8rem;
+    }
+
+    .matrix-char {
+      display: inline-block;
+      animation: matrixFlicker 0.15s infinite;
+      color: var(--accent);
+    }
+
+    @keyframes matrixFlicker {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       VERDICT BADGE
+       ═══════════════════════════════════════════════════════════ */
+    .verdict-section {
+      text-align: center;
+      padding: 30px 0;
+    }
+
+    .verdict-badge {
+      display: inline-block;
+      font-size: clamp(1.8rem, 5vw, 2.5rem);
+      letter-spacing: 6px;
+      padding: 20px 40px;
+      border-radius: 12px;
+      font-weight: bold;
+      position: relative;
+      animation: badgePulse 2s ease-in-out infinite;
+    }
+
+    .verdict-REAL {
+      color: var(--accent);
+      border: 2px solid var(--accent);
+      text-shadow: 0 0 30px var(--accent-dim);
+      box-shadow: 0 0 30px rgba(0,255,136,0.15), inset 0 0 30px rgba(0,255,136,0.05);
+    }
+
+    .verdict-FAKE {
+      color: var(--danger);
+      border: 2px solid var(--danger);
+      text-shadow: 0 0 30px var(--danger-dim);
+      box-shadow: 0 0 30px rgba(255,0,60,0.15), inset 0 0 30px rgba(255,0,60,0.05);
+    }
+
+    .verdict-UNVERIFIED {
+      color: var(--warning);
+      border: 2px solid var(--warning);
+      text-shadow: 0 0 30px var(--warning-dim);
+      box-shadow: 0 0 30px rgba(255,170,0,0.15), inset 0 0 30px rgba(255,170,0,0.05);
+    }
+
+    @keyframes badgePulse {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.2); }
+    }
+
+    .model-status {
+      margin-top: 12px;
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      letter-spacing: 1px;
+    }
+
+    .model-status .status-ok { color: var(--accent); }
+    .model-status .status-fail { color: var(--danger); }
+
+    /* ═══════════════════════════════════════════════════════════
+       CONFIDENCE RING (SVG)
+       ═══════════════════════════════════════════════════════════ */
+    .confidence-section {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 30px;
+      flex-wrap: wrap;
+      padding: 20px 0;
+    }
+
+    .confidence-ring {
+      position: relative;
+      width: 140px;
+      height: 140px;
+    }
+
+    .confidence-ring svg {
+      transform: rotate(-90deg);
+      width: 140px;
+      height: 140px;
+    }
+
+    .confidence-ring .ring-bg {
+      fill: none;
+      stroke: #1a1a2e;
+      stroke-width: 8;
+    }
+
+    .confidence-ring .ring-fill {
+      fill: none;
+      stroke-width: 8;
+      stroke-linecap: round;
+      stroke-dasharray: 377;
+      stroke-dashoffset: 377;
+      transition: stroke-dashoffset 1.5s ease-out;
+    }
+
+    .confidence-ring .ring-label {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+    }
+
+    .confidence-ring .ring-value {
+      font-size: 1.8rem;
+      font-weight: bold;
+    }
+
+    .confidence-ring .ring-text {
+      font-size: 0.6rem;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+    }
+
+    .confidence-details {
+      font-size: 0.8rem;
+      color: var(--text-dim);
+    }
+
+    .confidence-details p {
+      margin-bottom: 4px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       SUMMARY
+       ═══════════════════════════════════════════════════════════ */
+    .summary-text {
+      font-size: 0.85rem;
+      line-height: 1.8;
+      color: var(--text);
+      white-space: pre-line;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       RED FLAGS — Terminal Style
+       ═══════════════════════════════════════════════════════════ */
+    .red-flags-list {
+      list-style: none;
+      padding: 0;
+    }
+
+    .red-flags-list li {
+      padding: 8px 0;
+      font-size: 0.82rem;
+      color: var(--danger);
+      border-bottom: 1px solid rgba(255,0,60,0.1);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .red-flags-list li::before {
+      content: '⚠';
+      flex-shrink: 0;
+    }
+
+    .red-flags-list li:last-child {
+      border-bottom: none;
+    }
+
+    .red-flags-list li:last-child::after {
+      content: ' █';
+      animation: blink 1s step-end infinite;
+      color: var(--danger);
+    }
+
+    .no-flags {
+      color: var(--accent);
+      font-size: 0.82rem;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       CLAIMS CHECKLIST
+       ═══════════════════════════════════════════════════════════ */
+    .claims-list {
+      list-style: none;
+      padding: 0;
+    }
+
+    .claim-item {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .claim-item:last-child { border-bottom: none; }
+
+    .claim-badge {
+      flex-shrink: 0;
+      font-size: 0.65rem;
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 1px;
+      min-width: 90px;
+      text-align: center;
+    }
+
+    .claim-VERIFIED {
+      color: var(--accent);
+      border: 1px solid var(--accent-dim);
+      background: rgba(0,255,136,0.05);
+    }
+
+    .claim-FALSE {
+      color: var(--danger);
+      border: 1px solid var(--danger-dim);
+      background: rgba(255,0,60,0.05);
+    }
+
+    .claim-UNVERIFIED {
+      color: var(--warning);
+      border: 1px solid var(--warning-dim);
+      background: rgba(255,170,0,0.05);
+    }
+
+    .claim-text {
+      font-size: 0.82rem;
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       BIAS METER
+       ═══════════════════════════════════════════════════════════ */
+    .bias-meter-container {
+      padding: 10px 0;
+    }
+
+    .bias-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+    }
+
+    .bias-track {
+      position: relative;
+      width: 100%;
+      height: 12px;
+      border-radius: 6px;
+      background: linear-gradient(to right,
+        #ff003c 0%,
+        #ff003c 20%,
+        #ffaa00 35%,
+        #00ff88 50%,
+        #ffaa00 65%,
+        #00cfff 80%,
+        #00cfff 100%
+      );
+      overflow: visible;
+    }
+
+    .bias-needle {
+      position: absolute;
+      top: -6px;
+      width: 4px;
+      height: 24px;
+      background: #fff;
+      border-radius: 2px;
+      transform: translateX(-50%);
+      box-shadow: 0 0 10px rgba(255,255,255,0.5);
+      transition: left 1s ease-out;
+    }
+
+    .bias-value {
+      text-align: center;
+      margin-top: 12px;
+      font-size: 0.85rem;
+      letter-spacing: 2px;
+    }
+
+    .emotional-lang {
+      margin-top: 16px;
+    }
+
+    .emotional-lang .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      margin: 3px;
+      border-radius: 4px;
+      border: 1px solid var(--warning-dim);
+      color: var(--warning);
+      background: rgba(255,170,0,0.05);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       SOURCE CREDIBILITY
+       ═══════════════════════════════════════════════════════════ */
+    .trust-badge {
+      display: inline-block;
+      padding: 6px 16px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      letter-spacing: 2px;
+      margin-bottom: 12px;
+    }
+
+    .trust-TRUSTED {
+      color: var(--accent);
+      border: 1px solid var(--accent-dim);
+      background: rgba(0,255,136,0.05);
+    }
+
+    .trust-UNKNOWN {
+      color: var(--warning);
+      border: 1px solid var(--warning-dim);
+      background: rgba(255,170,0,0.05);
+    }
+
+    .trust-UNRELIABLE {
+      color: var(--danger);
+      border: 1px solid var(--danger-dim);
+      background: rgba(255,0,60,0.05);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       NEWS SOURCES
+       ═══════════════════════════════════════════════════════════ */
+    .sources-count {
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+    }
+
+    .sources-count.positive { color: var(--accent); }
+    .sources-count.negative { color: var(--warning); }
+
+    .source-item {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+
+    .source-item:last-child { border-bottom: none; }
+
+    .source-item a {
+      color: var(--blue);
+      text-decoration: none;
+      transition: color 0.3s;
+    }
+
+    .source-item a:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .source-name {
+      color: var(--text-dim);
+      font-size: 0.7rem;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       IMAGE REVERSE SEARCH
+       ═══════════════════════════════════════════════════════════ */
+    .image-search-btn {
+      margin-top: 10px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       HISTORY DASHBOARD
+       ═══════════════════════════════════════════════════════════ */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 600px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .stat-box {
+      text-align: center;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-card);
+    }
+
+    .stat-value {
+      font-size: 1.8rem;
+      font-weight: bold;
+    }
+
+    .stat-label {
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      letter-spacing: 1px;
+      margin-top: 4px;
+    }
+
+    .stat-total .stat-value { color: var(--blue); }
+    .stat-real .stat-value { color: var(--accent); }
+    .stat-fake .stat-value { color: var(--danger); }
+    .stat-unverified .stat-value { color: var(--warning); }
+
+    .chart-container {
+      max-width: 280px;
+      margin: 0 auto 24px;
+    }
+
+    .history-list {
+      list-style: none;
+      padding: 0;
+    }
+
+    .history-item {
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: all 0.3s;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .history-item:hover {
+      border-color: var(--accent-mid);
+      background: rgba(0,255,136,0.03);
+    }
+
+    .history-item .hi-text {
+      flex: 1;
+      font-size: 0.78rem;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .history-item .hi-verdict {
+      font-size: 0.7rem;
+      letter-spacing: 1px;
+      padding: 3px 10px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .history-item .hi-date {
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    .empty-history {
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 0.82rem;
+      padding: 40px 20px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       REPORT CARD (for screenshot)
+       ═══════════════════════════════════════════════════════════ */
+    #report-card {
+      display: none;
+      background: #0a0a0f;
+      padding: 30px;
+      border: 2px solid var(--accent-dim);
+      border-radius: 12px;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    #report-card .report-header {
+      text-align: center;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    #report-card .report-header h2 {
+      color: var(--accent);
+      font-size: 1.2rem;
+      letter-spacing: 3px;
+    }
+
+    #report-card .report-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      font-size: 0.8rem;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+
+    #report-card .report-row .label {
+      color: var(--text-dim);
+    }
+
+    #report-card .report-footer {
+      text-align: center;
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      letter-spacing: 1px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       ERROR / INFO
+       ═══════════════════════════════════════════════════════════ */
+    .error-msg {
+      color: var(--danger);
+      font-size: 0.82rem;
+      padding: 16px;
+      border: 1px solid var(--danger-dim);
+      border-radius: 6px;
+      background: rgba(255,0,60,0.05);
+      margin-bottom: 16px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       RESULTS SECTION
+       ═══════════════════════════════════════════════════════════ */
+    #results-section {
+      display: none;
+    }
+
+    #results-section.active {
+      display: block;
+      animation: fadeIn 0.6s ease;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       RECOMMENDATION
+       ═══════════════════════════════════════════════════════════ */
+    .recommendation-text {
+      font-size: 0.85rem;
+      color: var(--blue);
+      line-height: 1.7;
+      padding: 12px;
+      border-left: 3px solid var(--blue);
+      background: rgba(0,207,255,0.03);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       COPIED TOAST
+       ═══════════════════════════════════════════════════════════ */
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: var(--accent);
+      color: var(--bg);
+      padding: 10px 24px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      letter-spacing: 1px;
+      z-index: 10000;
+      transition: transform 0.4s ease;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       RESPONSIVE
+       ═══════════════════════════════════════════════════════════ */
+    @media (max-width: 600px) {
+      .container { padding: 10px 12px 60px; }
+      .header { padding: 30px 0 20px; }
+      .verdict-badge { font-size: 1.4rem; padding: 14px 24px; letter-spacing: 3px; }
+      .confidence-section { flex-direction: column; gap: 16px; }
+      .tabs { gap: 2px; }
+      .tab-btn { padding: 8px 12px; font-size: 0.7rem; }
+      .btn { padding: 10px 16px; font-size: 0.78rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Grid Background -->
+<div class="grid-bg">
+  <div class="grid-plane"></div>
+</div>
+
+<!-- Toast Notification -->
+<div class="toast" id="toast">COPIED TO CLIPBOARD</div>
+
+<div class="container">
+
+  <!-- ═══ HEADER ═══ -->
+  <header class="header">
+    <h1 id="main-title"></h1>
+    <p class="subtitle">AI-POWERED FAKE NEWS DETECTION SYSTEM</p>
+    <span class="version-badge">DUAL ENGINE • GROQ + CLAUDE</span>
+  </header>
+
+  <!-- ═══ TAB NAVIGATION ═══ -->
+  <nav class="tabs" id="tabs">
+    <button class="tab-btn active" data-tab="scanner" id="tab-scanner">🔍 SCANNER</button>
+    <button class="tab-btn" data-tab="history" id="tab-history">📜 HISTORY</button>
+  </nav>
+
+  <!-- ═══════════════════════════════════════════════════════
+       TAB 1: SCANNER
+       ═══════════════════════════════════════════════════════ -->
+  <div class="tab-content active" id="tab-content-scanner">
+
+    <!-- Input Card -->
+    <div class="card" id="input-card">
+      <div class="card-title"><span class="icon">📡</span> INPUT ANALYSIS</div>
+
+      <div class="input-group">
+        <label>PASTE HEADLINE, ARTICLE TEXT, URL, OR WHATSAPP MESSAGE</label>
+        <textarea id="input-text" placeholder="Paste the news content here for analysis..."></textarea>
+      </div>
+
+      <div class="row">
+        <div class="input-group">
+          <label>LANGUAGE</label>
+          <select id="input-language">
+            <option value="english">English</option>
+            <option value="hindi">Hindi (हिन्दी)</option>
+            <option value="tamil">Tamil (தமிழ்)</option>
+            <option value="telugu">Telugu (తెలుగు)</option>
+            <option value="bengali">Bengali (বাংলা)</option>
+            <option value="marathi">Marathi (मराठी)</option>
+            <option value="gujarati">Gujarati (ગુજરાતી)</option>
+            <option value="rajasthani">Rajasthani (राजस्थानी)</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label>IMAGE URL (OPTIONAL)</label>
+          <input type="url" id="input-image-url" placeholder="https://example.com/image.jpg">
+        </div>
+      </div>
+
+      <div class="btn-group">
+        <button class="btn btn-primary" id="btn-analyze" onclick="startAnalysis()">
+          ⚡ SCAN FOR TRUTH
+        </button>
+        <button class="btn btn-secondary" id="btn-image-search" style="display:none;" onclick="reverseImageSearch()">
+          🖼️ CHECK IMAGE →
+        </button>
+      </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loading">
+      <div class="loading-text" id="loading-text">SCANNING...</div>
+      <div class="loading-sub">Analyzing with dual AI engines in parallel</div>
+    </div>
+
+    <!-- Error -->
+    <div id="error-container"></div>
+
+    <!-- ═══ RESULTS SECTION ═══ -->
+    <div id="results-section">
+
+      <!-- Verdict -->
+      <div class="card">
+        <div class="verdict-section">
+          <div class="verdict-badge" id="verdict-badge">—</div>
+          <div class="model-status" id="model-status"></div>
+        </div>
+      </div>
+
+      <!-- Confidence + Summary -->
+      <div class="card">
+        <div class="card-title"><span class="icon">📊</span> CONFIDENCE ANALYSIS</div>
+        <div class="confidence-section">
+          <div class="confidence-ring" id="confidence-ring">
+            <svg viewBox="0 0 130 130">
+              <circle class="ring-bg" cx="65" cy="65" r="56" />
+              <circle class="ring-fill" cx="65" cy="65" r="56" id="ring-fill" />
+            </svg>
+            <div class="ring-label">
+              <div class="ring-value" id="ring-value">0%</div>
+              <div class="ring-text">CONFIDENCE</div>
+            </div>
+          </div>
+          <div class="confidence-details" id="confidence-details"></div>
+        </div>
+      </div>
+
+      <!-- Summary -->
+      <div class="card">
+        <div class="card-title"><span class="icon">📝</span> ANALYSIS SUMMARY</div>
+        <div class="summary-text" id="summary-text"></div>
+      </div>
+
+      <!-- Red Flags -->
+      <div class="card" id="red-flags-card">
+        <div class="card-title"><span class="icon">🚩</span> RED FLAGS</div>
+        <ul class="red-flags-list" id="red-flags-list"></ul>
+      </div>
+
+      <!-- Claims -->
+      <div class="card">
+        <div class="card-title"><span class="icon">✅</span> CLAIM-BY-CLAIM VERIFICATION</div>
+        <ul class="claims-list" id="claims-list"></ul>
+      </div>
+
+      <!-- Bias -->
+      <div class="card">
+        <div class="card-title"><span class="icon">⚖️</span> BIAS DETECTION</div>
+        <div class="bias-meter-container">
+          <div class="bias-labels">
+            <span>LEFT</span>
+            <span>NEUTRAL</span>
+            <span>RIGHT</span>
+          </div>
+          <div class="bias-track">
+            <div class="bias-needle" id="bias-needle"></div>
+          </div>
+          <div class="bias-value" id="bias-value">NEUTRAL</div>
+        </div>
+        <div class="emotional-lang" id="emotional-lang"></div>
+      </div>
+
+      <!-- Source Credibility -->
+      <div class="card" id="source-credibility-card">
+        <div class="card-title"><span class="icon">🏷️</span> SOURCE CREDIBILITY</div>
+        <div id="source-credibility"></div>
+      </div>
+
+      <!-- News Cross-Reference -->
+      <div class="card">
+        <div class="card-title"><span class="icon">📰</span> LIVE NEWS CROSS-REFERENCE</div>
+        <div id="news-sources"></div>
+      </div>
+
+      <!-- Recommendation -->
+      <div class="card">
+        <div class="card-title"><span class="icon">💡</span> RECOMMENDATION</div>
+        <div class="recommendation-text" id="recommendation-text"></div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="card">
+        <div class="card-title"><span class="icon">📤</span> SHARE RESULTS</div>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="downloadReport()">📥 DOWNLOAD REPORT</button>
+          <button class="btn btn-secondary" onclick="copyShareableText()">📋 COPY TEXT SUMMARY</button>
+          <button class="btn btn-danger" onclick="resetScanner()">🔄 NEW SCAN</button>
+        </div>
+      </div>
+
+    </div><!-- /results-section -->
+
+  </div><!-- /tab-content-scanner -->
+
+  <!-- ═══════════════════════════════════════════════════════
+       TAB 2: HISTORY
+       ═══════════════════════════════════════════════════════ -->
+  <div class="tab-content" id="tab-content-history">
+
+    <!-- Stats -->
+    <div class="stats-grid" id="stats-grid">
+      <div class="stat-box stat-total">
+        <div class="stat-value" id="stat-total">0</div>
+        <div class="stat-label">TOTAL SCANNED</div>
+      </div>
+      <div class="stat-box stat-real">
+        <div class="stat-value" id="stat-real">0</div>
+        <div class="stat-label">REAL</div>
+      </div>
+      <div class="stat-box stat-fake">
+        <div class="stat-value" id="stat-fake">0</div>
+        <div class="stat-label">FAKE</div>
+      </div>
+      <div class="stat-box stat-unverified">
+        <div class="stat-value" id="stat-unverified">0</div>
+        <div class="stat-label">UNVERIFIED</div>
+      </div>
+    </div>
+
+    <!-- Pie Chart -->
+    <div class="chart-container">
+      <canvas id="history-chart"></canvas>
+    </div>
+
+    <!-- History List -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📜</span> RECENT ANALYSES</div>
+      <ul class="history-list" id="history-list"></ul>
+    </div>
+
+    <div class="btn-group" style="justify-content:center;">
+      <button class="btn btn-danger" onclick="clearHistory()">🗑️ CLEAR HISTORY</button>
+    </div>
+
+  </div><!-- /tab-content-history -->
+
+</div><!-- /container -->
+
+<!-- Hidden Report Card (for html2canvas) -->
+<div id="report-card">
+  <div class="report-header">
+    <h2>🛡️ TRUTH SCANNER v1.0</h2>
+    <p style="color:var(--text-dim);font-size:0.7rem;margin-top:4px;">AI-Powered Fake News Analysis Report</p>
+  </div>
+  <div id="report-body"></div>
+  <div class="report-footer">
+    Analyzed by TRUTH SCANNER v1.0 • <span id="report-timestamp"></span>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// TRUTH SCANNER v1.0 — Frontend JavaScript
+// ═══════════════════════════════════════════════════════════════
+
+// ── Source Credibility Database ────────────────────────────────
+const TRUSTED_DOMAINS = {
+  'bbc.com': 'BBC News', 'bbc.co.uk': 'BBC News',
+  'reuters.com': 'Reuters', 'apnews.com': 'Associated Press',
+  'nytimes.com': 'The New York Times', 'washingtonpost.com': 'Washington Post',
+  'theguardian.com': 'The Guardian', 'cnn.com': 'CNN',
+  'aljazeera.com': 'Al Jazeera', 'france24.com': 'France 24',
+  'dw.com': 'Deutsche Welle', 'npr.org': 'NPR',
+  'pbs.org': 'PBS', 'abcnews.go.com': 'ABC News',
+  'cbsnews.com': 'CBS News', 'nbcnews.com': 'NBC News',
+  'thehindu.com': 'The Hindu', 'ndtv.com': 'NDTV',
+  'indianexpress.com': 'Indian Express', 'hindustantimes.com': 'Hindustan Times',
+  'timesofindia.indiatimes.com': 'Times of India', 'timesofindia.com': 'Times of India',
+  'livemint.com': 'Mint', 'theprint.in': 'The Print',
+  'scroll.in': 'Scroll.in', 'thewire.in': 'The Wire',
+  'deccanherald.com': 'Deccan Herald', 'firstpost.com': 'Firstpost',
+  'news18.com': 'News18', 'indiatoday.in': 'India Today',
+  'business-standard.com': 'Business Standard', 'economictimes.indiatimes.com': 'Economic Times',
+  'nature.com': 'Nature', 'sciencemag.org': 'Science Magazine',
+  'who.int': 'WHO', 'un.org': 'United Nations',
+  'government.nl': 'Government', 'gov.uk': 'UK Government',
+  'whitehouse.gov': 'White House', 'nasa.gov': 'NASA',
+  'bbc.com/news': 'BBC News', 'economist.com': 'The Economist',
+  'ft.com': 'Financial Times', 'bloomberg.com': 'Bloomberg',
+  'wsj.com': 'Wall Street Journal', 'time.com': 'TIME',
+  'usatoday.com': 'USA Today', 'politico.com': 'Politico',
+  'theatlantic.com': 'The Atlantic', 'newyorker.com': 'The New Yorker',
+  'foreignaffairs.com': 'Foreign Affairs', 'snopes.com': 'Snopes',
+  'factcheck.org': 'FactCheck.org', 'politifact.com': 'PolitiFact',
+  'altnews.in': 'Alt News', 'boomlive.in': 'BOOM Live'
+};
+
+const UNRELIABLE_DOMAINS = {
+  'infowars.com': 'InfoWars', 'naturalnews.com': 'Natural News',
+  'beforeitsnews.com': 'Before It\'s News', 'worldnewsdailyreport.com': 'World News Daily Report',
+  'theonion.com': 'The Onion (Satire)', 'babylonbee.com': 'Babylon Bee (Satire)',
+  'newsthump.com': 'NewsThump (Satire)', 'dailymash.co.uk': 'Daily Mash (Satire)',
+  'empirenews.net': 'Empire News', 'nationalreport.net': 'National Report',
+  'newspunch.com': 'News Punch', 'yournewswire.com': 'Your News Wire',
+  'realfarmacy.com': 'RealFarmacy', 'collective-evolution.com': 'Collective Evolution',
+  'thegatewaypundit.com': 'Gateway Pundit', 'zerohedge.com': 'ZeroHedge',
+  'breitbart.com': 'Breitbart', 'dailycaller.com': 'Daily Caller',
+  'theblaze.com': 'The Blaze', 'oann.com': 'OANN',
+  'rt.com': 'RT (Russia Today)', 'sputniknews.com': 'Sputnik News',
+  'globalresearch.ca': 'Global Research', 'activistpost.com': 'Activist Post',
+  'abovetopsecret.com': 'Above Top Secret'
+};
+
+// ── State ─────────────────────────────────────────────────────
+let currentResult = null;
+let historyChart = null;
+
+// ── Typing Animation ──────────────────────────────────────────
+(function typeTitle() {
+  const title = 'TRUTH SCANNER v1.0';
+  const el = document.getElementById('main-title');
+  let i = 0;
+  el.innerHTML = '';
+  function type() {
+    if (i < title.length) {
+      el.innerHTML = title.substring(0, i + 1) + '<span class="cursor-blink">█</span>';
+      i++;
+      setTimeout(type, 80 + Math.random() * 60);
+    } else {
+      el.innerHTML = title + '<span class="cursor-blink">█</span>';
+    }
+  }
+  type();
+})();
+
+// ── Tab Navigation ────────────────────────────────────────────
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-content-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'history') renderHistory();
+  });
+});
+
+// ── Image URL Watcher ─────────────────────────────────────────
+document.getElementById('input-image-url').addEventListener('input', function() {
+  document.getElementById('btn-image-search').style.display =
+    this.value.trim() ? 'inline-flex' : 'none';
+});
+
+function reverseImageSearch() {
+  const url = document.getElementById('input-image-url').value.trim();
+  if (url) {
+    window.open('https://www.google.com/searchbyimage?image_url=' + encodeURIComponent(url), '_blank');
+  }
+}
+
+// ── Matrix Loading Animation ──────────────────────────────────
+const MATRIX_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@#$%^&*!?><';
+let matrixInterval = null;
+
+function startMatrixLoading() {
+  const el = document.getElementById('loading-text');
+  const base = 'SCANNING';
+  let dots = 0;
+  matrixInterval = setInterval(() => {
+    dots = (dots + 1) % 4;
+    let scrambled = '';
+    for (let i = 0; i < base.length; i++) {
+      if (Math.random() < 0.15) {
+        scrambled += `<span class="matrix-char">${MATRIX_CHARS[Math.floor(Math.random() * MATRIX_CHARS.length)]}</span>`;
+      } else {
+        scrambled += base[i];
+      }
+    }
+    scrambled += '.'.repeat(dots);
+    el.innerHTML = scrambled;
+  }, 120);
+}
+
+function stopMatrixLoading() {
+  if (matrixInterval) clearInterval(matrixInterval);
+  matrixInterval = null;
+}
+
+// ── Extract Domain from Text ──────────────────────────────────
+function extractDomain(text) {
+  const urlMatch = text.match(/https?:\/\/(?:www\.)?([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+  return urlMatch ? urlMatch[1].toLowerCase() : null;
+}
+
+// ── Check Source Credibility ──────────────────────────────────
+function checkCredibility(domain) {
+  if (!domain) return null;
+  // Check subdomains too
+  const parts = domain.split('.');
+  for (let i = 0; i < parts.length - 1; i++) {
+    const check = parts.slice(i).join('.');
+    if (TRUSTED_DOMAINS[check]) return { status: 'TRUSTED', name: TRUSTED_DOMAINS[check], domain: check };
+    if (UNRELIABLE_DOMAINS[check]) return { status: 'UNRELIABLE', name: UNRELIABLE_DOMAINS[check], domain: check };
+  }
+  return { status: 'UNKNOWN', name: domain, domain };
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MAIN ANALYSIS
+// ═══════════════════════════════════════════════════════════════
+async function startAnalysis() {
+  const text = document.getElementById('input-text').value.trim();
+  const language = document.getElementById('input-language').value;
+  const imageUrl = document.getElementById('input-image-url').value.trim();
+
+  if (text.length < 10) {
+    showError('Please enter at least 10 characters of text to analyze.');
+    return;
+  }
+
+  // Reset
+  document.getElementById('error-container').innerHTML = '';
+  document.getElementById('results-section').classList.remove('active');
+  document.getElementById('loading').classList.add('active');
+  document.getElementById('btn-analyze').disabled = true;
+  startMatrixLoading();
+
+  try {
+    const response = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, language, imageUrl })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Analysis failed');
+    }
+
+    currentResult = data;
+    currentResult._inputText = text.substring(0, 200);
+    renderResults(data);
+    saveToHistory(data, text);
+
+  } catch (error) {
+    showError(error.message || 'Failed to connect to server. Make sure the server is running.');
+  } finally {
+    document.getElementById('loading').classList.remove('active');
+    document.getElementById('btn-analyze').disabled = false;
+    stopMatrixLoading();
+  }
+}
+
+// ── Show Error ────────────────────────────────────────────────
+function showError(msg) {
+  document.getElementById('error-container').innerHTML =
+    `<div class="error-msg">⚠ ERROR: ${escapeHTML(msg)}</div>`;
+}
+
+// ── Escape HTML ───────────────────────────────────────────────
+function escapeHTML(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RENDER RESULTS
+// ═══════════════════════════════════════════════════════════════
+function renderResults(data) {
+  // ── Verdict Badge ──
+  const verdictBadge = document.getElementById('verdict-badge');
+  verdictBadge.textContent = data.verdict || 'UNVERIFIED';
+  verdictBadge.className = 'verdict-badge verdict-' + (data.verdict || 'UNVERIFIED');
+
+  // ── Model Status ──
+  const ms = document.getElementById('model-status');
+  const groqS = data.models?.groq === 'success'
+    ? '<span class="status-ok">✓ GROQ</span>'
+    : '<span class="status-fail">✗ GROQ</span>';
+  const claudeS = data.models?.claude === 'success'
+    ? '<span class="status-ok">✓ CLAUDE</span>'
+    : '<span class="status-fail">✗ CLAUDE</span>';
+  ms.innerHTML = `${groqS} &nbsp;|&nbsp; ${claudeS}`;
+
+  // ── Confidence Ring ──
+  const conf = data.confidence || 0;
+  const ringFill = document.getElementById('ring-fill');
+  const circumference = 2 * Math.PI * 56; // r=56
+  const offset = circumference - (conf / 100) * circumference;
+
+  let ringColor = data.verdict === 'REAL' ? 'var(--accent)' :
+                  data.verdict === 'FAKE' ? 'var(--danger)' : 'var(--warning)';
+
+  ringFill.style.stroke = ringColor;
+  // Trigger animation
+  setTimeout(() => { ringFill.style.strokeDashoffset = offset; }, 100);
+
+  const ringValue = document.getElementById('ring-value');
+  ringValue.textContent = conf + '%';
+  ringValue.style.color = ringColor;
+
+  // Confidence details
+  document.getElementById('confidence-details').innerHTML =
+    `<p>Models used: ${data.models?.groq === 'success' ? '✓' : '✗'} Groq, ${data.models?.claude === 'success' ? '✓' : '✗'} Claude</p>
+     <p>Language: ${escapeHTML(data.language || 'english')}</p>
+     <p>Input length: ${data.inputLength || 0} chars</p>`;
+
+  // ── Summary ──
+  document.getElementById('summary-text').textContent = data.summary || 'No summary available.';
+
+  // ── Red Flags ──
+  const rfList = document.getElementById('red-flags-list');
+  rfList.innerHTML = '';
+  if (data.red_flags && data.red_flags.length > 0) {
+    data.red_flags.forEach(flag => {
+      const li = document.createElement('li');
+      li.textContent = flag;
+      rfList.appendChild(li);
+    });
+  } else {
+    rfList.innerHTML = '<p class="no-flags">✓ No red flags detected</p>';
+  }
+
+  // ── Claims ──
+  const claimsList = document.getElementById('claims-list');
+  claimsList.innerHTML = '';
+  if (data.claims && data.claims.length > 0) {
+    data.claims.forEach(c => {
+      const li = document.createElement('li');
+      li.className = 'claim-item';
+      const v = c.verdict || 'UNVERIFIED';
+      li.innerHTML = `
+        <span class="claim-badge claim-${v}">${v}</span>
+        <span class="claim-text">${escapeHTML(c.claim || '')}</span>
+      `;
+      claimsList.appendChild(li);
+    });
+  } else {
+    claimsList.innerHTML = '<p style="color:var(--text-dim);font-size:0.82rem;">No claims extracted.</p>';
+  }
+
+  // ── Bias Meter ──
+  const bias = (data.bias || 'NEUTRAL').toUpperCase();
+  const biasNeedle = document.getElementById('bias-needle');
+  const biasValue = document.getElementById('bias-value');
+
+  let needlePos = 50; // percent
+  if (bias === 'LEFT') needlePos = 15;
+  else if (bias === 'RIGHT') needlePos = 85;
+  else needlePos = 50;
+
+  setTimeout(() => { biasNeedle.style.left = needlePos + '%'; }, 200);
+  biasValue.textContent = bias;
+  biasValue.style.color = bias === 'NEUTRAL' ? 'var(--accent)' :
+                           bias === 'LEFT' ? '#ff003c' : '#00cfff';
+
+  // Emotional language tags
+  const emotionalEl = document.getElementById('emotional-lang');
+  if (data.emotional_language && data.emotional_language.length > 0) {
+    emotionalEl.innerHTML = '<label style="display:block;font-size:0.7rem;color:var(--text-dim);margin-bottom:8px;letter-spacing:1px;">EMOTIONALLY MANIPULATIVE LANGUAGE:</label>' +
+      data.emotional_language.map(t => `<span class="tag">${escapeHTML(t)}</span>`).join('');
+  } else {
+    emotionalEl.innerHTML = '<p style="color:var(--accent);font-size:0.82rem;margin-top:12px;">✓ No emotionally manipulative language detected</p>';
+  }
+
+  // ── Source Credibility ──
+  const inputText = document.getElementById('input-text').value;
+  const domain = extractDomain(inputText);
+  const credEl = document.getElementById('source-credibility');
+  const credCard = document.getElementById('source-credibility-card');
+
+  if (domain) {
+    const cred = checkCredibility(domain);
+    credCard.style.display = 'block';
+    if (cred.status === 'TRUSTED') {
+      credEl.innerHTML = `<span class="trust-badge trust-TRUSTED">✓ TRUSTED SOURCE</span>
+        <p style="margin-top:8px;font-size:0.82rem;color:var(--text);">${escapeHTML(cred.name)} (${escapeHTML(cred.domain)}) is a recognized and trusted news source.</p>`;
+    } else if (cred.status === 'UNRELIABLE') {
+      credEl.innerHTML = `<span class="trust-badge trust-UNRELIABLE">✗ KNOWN UNRELIABLE</span>
+        <p style="margin-top:8px;font-size:0.82rem;color:var(--danger);">${escapeHTML(cred.name)} (${escapeHTML(cred.domain)}) is flagged as an unreliable or misleading source.</p>`;
+    } else {
+      credEl.innerHTML = `<span class="trust-badge trust-UNKNOWN">? UNKNOWN SOURCE</span>
+        <p style="margin-top:8px;font-size:0.82rem;color:var(--text);">${escapeHTML(cred.domain)} is not in our credibility database. Exercise caution.</p>`;
+    }
+  } else {
+    credCard.style.display = 'block';
+    credEl.innerHTML = '<p style="color:var(--text-dim);font-size:0.82rem;">No URL detected in input. Paste a full article URL to check source credibility.</p>';
+  }
+
+  // ── News Cross-Reference ──
+  const newsEl = document.getElementById('news-sources');
+  const sources = data.sources || {};
+  const articles = sources.articles || [];
+
+  if (articles.length > 0) {
+    let html = `<div class="sources-count positive">✓ ${articles.length} source${articles.length > 1 ? 's' : ''} confirm${articles.length === 1 ? 's' : ''} this story (${sources.totalResults || articles.length} total found)</div>`;
+    articles.slice(0, 6).forEach(a => {
+      html += `<div class="source-item">
+        <a href="${escapeHTML(a.url)}" target="_blank" rel="noopener">${escapeHTML(a.title || 'Untitled')}</a>
+        <div class="source-name">${escapeHTML(a.source || 'Unknown')} • ${a.publishedAt ? new Date(a.publishedAt).toLocaleDateString() : ''}</div>
+      </div>`;
+    });
+    newsEl.innerHTML = html;
+  } else {
+    newsEl.innerHTML = '<div class="sources-count negative">⚠ No sources found — treat with caution</div>';
+    if (sources.error) {
+      newsEl.innerHTML += `<p style="color:var(--text-dim);font-size:0.75rem;margin-top:8px;">NewsAPI note: ${escapeHTML(sources.error)}</p>`;
+    }
+  }
+
+  // ── Recommendation ──
+  document.getElementById('recommendation-text').textContent = data.recommendation || 'Check multiple sources before sharing.';
+
+  // Show results
+  document.getElementById('results-section').classList.add('active');
+  document.getElementById('results-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HISTORY (localStorage)
+// ═══════════════════════════════════════════════════════════════
+function getHistory() {
+  try {
+    return JSON.parse(localStorage.getItem('truthscanner_history') || '[]');
+  } catch { return []; }
+}
+
+function saveToHistory(data, inputText) {
+  const history = getHistory();
+  history.unshift({
+    id: Date.now(),
+    timestamp: new Date().toISOString(),
+    verdict: data.verdict,
+    confidence: data.confidence,
+    summary: data.summary,
+    inputText: inputText.substring(0, 300),
+    fullResult: data
+  });
+  // Keep only last 10
+  if (history.length > 10) history.length = 10;
+  localStorage.setItem('truthscanner_history', JSON.stringify(history));
+}
+
+function renderHistory() {
+  const history = getHistory();
+
+  // Stats
+  const total = history.length;
+  const real = history.filter(h => h.verdict === 'REAL').length;
+  const fake = history.filter(h => h.verdict === 'FAKE').length;
+  const unverified = history.filter(h => h.verdict === 'UNVERIFIED').length;
+
+  document.getElementById('stat-total').textContent = total;
+  document.getElementById('stat-real').textContent = real;
+  document.getElementById('stat-fake').textContent = fake;
+  document.getElementById('stat-unverified').textContent = unverified;
+
+  // Pie Chart
+  renderPieChart(real, fake, unverified);
+
+  // History List
+  const listEl = document.getElementById('history-list');
+  if (history.length === 0) {
+    listEl.innerHTML = '<div class="empty-history">No analyses yet. Start scanning to build your history.</div>';
+    return;
+  }
+
+  listEl.innerHTML = '';
+  history.forEach(item => {
+    const li = document.createElement('li');
+    li.className = 'history-item';
+    const verdictClass = item.verdict === 'REAL' ? 'claim-VERIFIED' :
+                         item.verdict === 'FAKE' ? 'claim-FALSE' : 'claim-UNVERIFIED';
+    li.innerHTML = `
+      <span class="hi-text">${escapeHTML(item.inputText || 'No text')}</span>
+      <span class="hi-verdict ${verdictClass}">${item.verdict}</span>
+      <span class="hi-date">${new Date(item.timestamp).toLocaleDateString()}</span>
+    `;
+    li.addEventListener('click', () => {
+      // Switch to scanner tab and show this result
+      document.querySelector('[data-tab="scanner"]').click();
+      currentResult = item.fullResult;
+      currentResult._inputText = item.inputText;
+      document.getElementById('input-text').value = item.inputText;
+      renderResults(item.fullResult);
+    });
+    listEl.appendChild(li);
+  });
+}
+
+function renderPieChart(real, fake, unverified) {
+  const ctx = document.getElementById('history-chart').getContext('2d');
+
+  if (historyChart) historyChart.destroy();
+
+  const total = real + fake + unverified;
+  if (total === 0) {
+    historyChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['No Data'],
+        datasets: [{ data: [1], backgroundColor: ['#1a1a2e'], borderColor: ['#333'], borderWidth: 1 }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: false }
+        }
+      }
+    });
+    return;
+  }
+
+  historyChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: ['REAL', 'FAKE', 'UNVERIFIED'],
+      datasets: [{
+        data: [real, fake, unverified],
+        backgroundColor: ['rgba(0,255,136,0.3)', 'rgba(255,0,60,0.3)', 'rgba(255,170,0,0.3)'],
+        borderColor: ['#00ff88', '#ff003c', '#ffaa00'],
+        borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true,
+      cutout: '60%',
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: '#888',
+            font: { family: "'Share Tech Mono', monospace", size: 11 },
+            padding: 16
+          }
+        }
+      }
+    }
+  });
+}
+
+function clearHistory() {
+  if (confirm('Clear all analysis history?')) {
+    localStorage.removeItem('truthscanner_history');
+    renderHistory();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// REPORT CARD
+// ═══════════════════════════════════════════════════════════════
+function downloadReport() {
+  if (!currentResult) return;
+
+  const card = document.getElementById('report-card');
+  const body = document.getElementById('report-body');
+  const ts = document.getElementById('report-timestamp');
+
+  const d = currentResult;
+  ts.textContent = new Date(d.timestamp || Date.now()).toLocaleString();
+
+  let verdictColor = d.verdict === 'REAL' ? '#00ff88' :
+                     d.verdict === 'FAKE' ? '#ff003c' : '#ffaa00';
+
+  body.innerHTML = `
+    <div class="report-row">
+      <span class="label">VERDICT</span>
+      <span style="color:${verdictColor};font-weight:bold;letter-spacing:2px;">${d.verdict || 'UNKNOWN'}</span>
+    </div>
+    <div class="report-row">
+      <span class="label">CONFIDENCE</span>
+      <span style="color:${verdictColor};">${d.confidence || 0}%</span>
+    </div>
+    <div class="report-row">
+      <span class="label">BIAS</span>
+      <span>${d.bias || 'NEUTRAL'}</span>
+    </div>
+    <div class="report-row">
+      <span class="label">SOURCES FOUND</span>
+      <span>${d.sources?.articles?.length || 0}</span>
+    </div>
+    <div class="report-row" style="border-bottom:none;">
+      <span class="label">MODELS</span>
+      <span>Groq: ${d.models?.groq || '?'} | Claude: ${d.models?.claude || '?'}</span>
+    </div>
+    <div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.05);">
+      <p style="color:var(--text-dim);font-size:0.7rem;margin-bottom:6px;">SUMMARY:</p>
+      <p style="font-size:0.78rem;line-height:1.6;">${escapeHTML(d.summary || 'N/A')}</p>
+    </div>
+    ${d.red_flags && d.red_flags.length ? `
+    <div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.05);">
+      <p style="color:var(--text-dim);font-size:0.7rem;margin-bottom:6px;">RED FLAGS:</p>
+      ${d.red_flags.map(f => `<p style="font-size:0.75rem;color:#ff003c;">⚠ ${escapeHTML(f)}</p>`).join('')}
+    </div>` : ''}
+  `;
+
+  card.style.display = 'block';
+
+  html2canvas(card, {
+    backgroundColor: '#0a0a0f',
+    scale: 2,
+    useCORS: true
+  }).then(canvas => {
+    card.style.display = 'none';
+    const link = document.createElement('a');
+    link.download = `truth-scanner-report-${Date.now()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  }).catch(() => {
+    card.style.display = 'none';
+    showError('Failed to generate report image.');
+  });
+}
+
+// ── Copy Shareable Text ───────────────────────────────────────
+function copyShareableText() {
+  if (!currentResult) return;
+  const d = currentResult;
+  const text = `🛡️ TRUTH SCANNER v1.0 — Analysis Report
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📋 Verdict: ${d.verdict || 'UNKNOWN'}
+📊 Confidence: ${d.confidence || 0}%
+⚖️ Bias: ${d.bias || 'NEUTRAL'}
+📰 Sources Found: ${d.sources?.articles?.length || 0}
+
+📝 Summary:
+${d.summary || 'N/A'}
+
+${d.red_flags?.length ? '🚩 Red Flags:\n' + d.red_flags.map(f => '• ' + f).join('\n') : '✓ No red flags detected'}
+
+${d.claims?.length ? '✅ Claims:\n' + d.claims.map(c => `[${c.verdict}] ${c.claim}`).join('\n') : ''}
+
+⏱️ ${new Date(d.timestamp || Date.now()).toLocaleString()}
+Analyzed by TRUTH SCANNER v1.0`;
+
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('COPIED TO CLIPBOARD');
+  }).catch(() => {
+    // Fallback
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('COPIED TO CLIPBOARD');
+  });
+}
+
+// ── Toast ─────────────────────────────────────────────────────
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+// ── Reset Scanner ─────────────────────────────────────────────
+function resetScanner() {
+  document.getElementById('input-text').value = '';
+  document.getElementById('input-image-url').value = '';
+  document.getElementById('input-language').value = 'english';
+  document.getElementById('btn-image-search').style.display = 'none';
+  document.getElementById('results-section').classList.remove('active');
+  document.getElementById('error-container').innerHTML = '';
+  currentResult = null;
+
+  // Reset confidence ring
+  document.getElementById('ring-fill').style.strokeDashoffset = 377;
+  document.getElementById('ring-value').textContent = '0%';
+
+  // Reset bias needle
+  document.getElementById('bias-needle').style.left = '50%';
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── Init ──────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  renderHistory();
+});
+</script>
+</body>
+</html>
